@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>داشبورد پیشرفت واحد اجرا</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f27;--mut:#6a7282;--bd:#e3e6ec;--ok:#1f9d63;--warn:#d98a0b;--bad:#d1384a;--pri:#2f6fed;--plan:#b9c2d3}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--tx:#e8ebf1;--mut:#97a0b0;--bd:#2a313d;--plan:#4a5568;--pri:#5b8def}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,sans-serif;padding:16px;max-width:1100px;margin-inline:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:20px;margin:0}.sub{color:var(--mut);font-size:13px;margin-top:4px}
+button{font:inherit;background:var(--pri);color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}
+button:disabled{opacity:.6}
+.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.k{color:var(--mut);font-size:12px}.v{font-size:26px;font-weight:700;margin-top:4px}.s{font-size:12px;color:var(--mut)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+h2{font-size:15px;margin:0 0 12px}
+.row{margin-bottom:14px}.nm{font-size:13px;margin-bottom:5px;display:flex;justify-content:space-between;gap:8px}
+.bar{height:9px;border-radius:5px;background:var(--bd);position:relative;margin-bottom:3px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;inset-inline-start:0;border-radius:5px}
+.two{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:12px}
+.leg{font-size:12px;color:var(--mut);display:flex;gap:14px;margin-bottom:10px}.leg b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:4px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;min-width:640px}
+th,td{padding:8px;text-align:start;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mut);font-weight:600;font-size:12px}
+.pill{padding:2px 9px;border-radius:99px;font-size:12px;color:#fff}
+.risk{border-inline-start:3px solid var(--bad);padding:6px 10px;margin-bottom:10px;font-size:13px;background:var(--bg);border-radius:6px}
+.risk small{color:var(--mut);display:block;margin-top:2px}
+#err{display:none;background:var(--bad);color:#fff;padding:12px;border-radius:10px;margin-bottom:12px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>داشبورد گزارش پیشرفت واحد اجرا</h1><div class="sub" id="sub">در حال بارگذاری…</div></div>
+ <button id="btn">بروزرسانی</button>
+</header>
+<div id="err"></div>
+<div class="grid kpis" id="kpis"></div>
+<div class="grid two">
+ <div class="card"><h2>پیشرفت واقعی در برابر برنامه‌ای</h2>
+  <div class="leg"><span><b style="background:var(--pri)"></b>واقعی</span><span><b style="background:var(--plan)"></b>برنامه‌ای</span></div><div id="prog"></div></div>
+ <div class="card"><h2>شاخص عملکرد زمانی (SPI)</h2><div id="spi"></div><div class="s">سبز ≥ ۱ · نارنجی ۰٫۸ تا ۱ · قرمز &lt; ۰٫۸</div></div>
+</div>
+<div class="grid two">
+ <div class="card"><h2>نفرات و ساعت‌کار</h2><div id="res"></div></div>
+ <div class="card"><h2>موانع و اقدامات اصلاحی</h2><div id="risks"></div></div>
+</div>
+<div class="card" style="margin-top:12px"><h2>جدول فعالیت‌ها</h2><div class="tw"><table id="tbl"></table></div></div>
+
+<script>
+// ===== تنظیمات =====
+const SHEET_ID = "1WpZiwR-0zAIVAu9kQKuHoNV6bF4KcwOGVuzxpcZegiY";
+const GID = "0";
+const AUTO_REFRESH_SEC = 120; // 0 = خاموش
+// ===================
+const URL_CSV = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GID}`;
+
+function parseCSV(t){const r=[];let row=[],c="",q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];
+  if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+  else if(ch=='"')q=true;else if(ch==','){row.push(c);c=""}
+  else if(ch=='\n'){row.push(c);r.push(row);row=[];c=""}else if(ch!='\r')c+=ch}
+ if(c||row.length){row.push(c);r.push(row)}return r}
+const num=s=>{const n=parseFloat(String(s||"").replace(/[,٪%\s]/g,"").replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)));return isNaN(n)?0:n};
+function toData(rows){
+ const h=rows.findIndex(r=>(r[0]||"").includes("کد WBS"));
+ if(h<0)throw new Error("ردیف سرستون «کد WBS» در شیت پیدا نشد");
+ return rows.slice(h+1).filter(r=>r[0]&&!r[0].includes("جمع")).map(r=>({
+  c:r[0],a:r[1],d:r[2],n:r[3],u:r[4],boq:num(r[5]),cum:num(r[8]),w:num(r[9]),ap:num(r[10]),pp:num(r[11]),spi:num(r[12]),
+  fa:r[16],m:num(r[17]),h:num(r[18]),ncr:num(r[19]),hse:num(r[20]),st:r[21]||"",r:(r[22]||"").replace(/^—$/,""),x:(r[23]||"").replace(/^—$/,"")}))}
+
+const f=(n,d=0)=>Number(n).toLocaleString('fa-IR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sc=s=>s>=1?'ok':s>=.8?'warn':'bad',cv=c=>`var(--${c})`;
+const $=id=>document.getElementById(id);
+function render(D){
+ const W=D.reduce((a,x)=>a+x.w,0)||1;
+ const ap=D.reduce((a,x)=>a+x.w*x.ap,0)/W, pp=D.reduce((a,x)=>a+x.w*x.pp,0)/W, spi=pp?ap/pp:0;
+ const sum=k=>D.reduce((a,x)=>a+x[k],0);
+ $('kpis').innerHTML=[
+  ['پیشرفت واقعی کل',f(ap,1)+'٪','برنامه‌ای: '+f(pp,1)+'٪',ap<pp?'warn':'ok'],
+  ['SPI کل',f(spi,2),'انحراف: '+f(ap-pp,1)+'٪',sc(spi)],
+  ['نفرات (میانگین روزانه)',f(sum('m')),'',''],
+  ['ساعت‌کار مصرفی',f(sum('h')),'',''],
+  ['NCR باز',f(sum('ncr')),'',sum('ncr')?'warn':'ok'],
+  ['حوادث HSE',f(sum('hse')),sum('hse')?'':'بدون حادثه',sum('hse')?'bad':'ok']
+ ].map(k=>`<div class="card"><div class="k">${k[0]}</div><div class="v ${k[3]}">${k[1]}</div><div class="s">${k[2]}</div></div>`).join('');
+ $('prog').innerHTML=D.map(x=>`<div class="row"><div class="nm"><span>${x.a} — ${x.n}</span><span>${f(x.ap,1)}٪ / ${f(x.pp,0)}٪</span></div><div class="bar"><i style="width:${Math.min(x.ap,100)}%;background:var(--pri)"></i></div><div class="bar"><i style="width:${Math.min(x.pp,100)}%;background:var(--plan)"></i></div></div>`).join('');
+ $('spi').innerHTML=D.map(x=>`<div class="row"><div class="nm"><span>${x.a}</span><span class="${sc(x.spi)}">${f(x.spi,2)}</span></div><div class="bar"><i style="width:${Math.min(x.spi/1.2*100,100)}%;background:${cv(sc(x.spi))}"></i></div></div>`).join('');
+ const mx=Math.max(1,...D.map(x=>x.h));
+ $('res').innerHTML=D.map(x=>`<div class="row"><div class="nm"><span>${x.a}</span><span>${f(x.m)} نفر · ${f(x.h)} ساعت</span></div><div class="bar"><i style="width:${x.h/mx*100}%;background:var(--pri)"></i></div></div>`).join('');
+ $('risks').innerHTML=D.filter(x=>x.r).map(x=>`<div class="risk"><b>${x.a}:</b> ${x.r}<small>${x.x}</small></div>`).join('')||'موردی ثبت نشده';
+ const stc=s=>s.includes('به‌موقع')?'ok':s.includes('جزئی')?'warn':'bad';
+ $('tbl').innerHTML='<tr><th>کد WBS</th><th>ناحیه</th><th>دیسیپلین</th><th>کمیت (انجام/کل)</th><th>وزن</th><th>واقعی</th><th>برنامه</th><th>SPI</th><th>پایان واقعی/پیش‌بینی</th><th>NCR</th><th>وضعیت</th></tr>'+
+  D.map(x=>`<tr><td>${x.c}</td><td>${x.a}</td><td>${x.d}</td><td>${f(x.cum)} / ${f(x.boq)} ${x.u}</td><td>${f(x.w,1)}٪</td><td>${f(x.ap,1)}٪</td><td>${f(x.pp,1)}٪</td><td class="${sc(x.spi)}">${f(x.spi,2)}</td><td>${x.fa}</td><td>${f(x.ncr)}</td><td><span class="pill" style="background:${cv(stc(x.st))}">${x.st}</span></td></tr>`).join('');
+}
+async function load(){
+ const b=$('btn');b.disabled=true;b.textContent='در حال بروزرسانی…';$('err').style.display='none';
+ try{
+  const res=await fetch(URL_CSV,{cache:'no-store'});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const txt=await res.text();
+  if(txt.trim().startsWith('<'))throw new Error('شیت عمومی نیست (دسترسی Anyone with the link → Viewer را بدهید)');
+  render(toData(parseCSV(txt)));
+  $('sub').textContent='آخرین بروزرسانی: '+new Date().toLocaleString('fa-IR');
+ }catch(e){$('err').style.display='block';$('err').textContent='خطا در دریافت داده از گوگل‌شیت: '+e.message;$('sub').textContent='بروزرسانی ناموفق'}
+ b.disabled=false;b.textContent='بروزرسانی';
+}
+$('btn').onclick=load;load();
+if(AUTO_REFRESH_SEC>0)setInterval(load,AUTO_REFRESH_SEC*1000);
+</script>
+</body>
+</html>
